@@ -39,20 +39,7 @@ export class AuthService {
         role: 'admin' as const,
       })) as UserDocument;
 
-      const payload = {
-        id: newUser._id,
-        email: newUser.email,
-        role: newUser.role,
-      };
-
-      const token = await this.jwtService.signAsync(payload);
-
-      res.cookie('access_token', token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000,
-      });
+      await this.setTokenCookies(res, newUser);
 
       return newUser;
     } catch (error: unknown) {
@@ -68,21 +55,38 @@ export class AuthService {
       );
     }
   }
+  private async setTokenCookies(
+    res: ExpressResponse,
+    user: UserDocument,
+  ): Promise<void> {
+    const payload = { id: user._id, email: user.email, role: user.role };
 
-  //   findAll() {
-  //     return `This action returns all auth`;
-  //   }
+    const [accessToken, refreshToken] = await Promise.all([
+      this.jwtService.signAsync(payload, {
+        secret: process.env.JWT_SECRET,
+        expiresIn: '15m',
+      }),
+      this.jwtService.signAsync(payload, {
+        secret: process.env.JWT_REFRESH_SECRET, // different secret
+        expiresIn: '7d',
+      }),
+    ]);
 
-  //   findOne(id: number) {
-  //     return `This action returns a #${id} auth`;
-  //   }
+    const isProd = process.env.NODE_ENV === 'production';
 
-  //   update(id: number, _updateAuthDto: UpdateAuthDto) {
-  //     // ← prefix with _ to silence unused warning
-  //     return `This action updates a #${id} auth`;
-  //   }
+    res.cookie('access_token', accessToken, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: 'lax',
+      maxAge: 15 * 60 * 1000, // 15 min
+    });
 
-  //   remove(id: number) {
-  //     return `This action removes a #${id} auth`;
-  //   }
+    res.cookie('refresh_token', refreshToken, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+      path: '/auth/refresh', // only sent to this endpoint
+    });
+  }
 }
