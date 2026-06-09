@@ -7,12 +7,20 @@ import type { Response as ExpressResponse } from 'express';
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  @Post()
-  async create(
+  @Post('/signIn')
+  async signUp(
     @Body() createAuthDto: CreateAuthDto,
     @Res({ passthrough: true }) res: ExpressResponse,
   ) {
-    return this.authService.create(createAuthDto, res);
+    return this.authService.signUp(createAuthDto, res);
+  }
+
+  @Post('/signIn')
+  async signIn(
+    @Body() createAuthDto: CreateAuthDto,
+    @Res({ passthrough: true }) res: ExpressResponse,
+  ) {
+    return this.authService.signIn(createAuthDto, res);
   }
 
   // @Get()

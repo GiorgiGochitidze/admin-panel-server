@@ -2,6 +2,7 @@ import {
   ConflictException,
   Injectable,
   InternalServerErrorException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { CreateAuthDto } from './dto/create-auth.dto';
 import { InjectModel } from '@nestjs/mongoose';
@@ -18,7 +19,7 @@ export class AuthService {
     private jwtService: JwtService,
   ) {}
 
-  async create(
+  async signUp(
     createAuthDto: CreateAuthDto,
     res: ExpressResponse,
   ): Promise<UserDocument> {
@@ -55,6 +56,37 @@ export class AuthService {
       );
     }
   }
+
+  async signIn(
+    createAuthDto: CreateAuthDto,
+    res: ExpressResponse,
+  ): Promise<UserDocument> {
+    const { email, password } = createAuthDto;
+
+    try {
+      const user = await this.userModel.findOne({ email });
+      if (!user) {
+        throw new UnauthorizedException('Invalid credentials');
+      }
+
+      const isPasswordValid = await bcrypt.compare(password, user.password);
+      if (!isPasswordValid) {
+        // same message don't hint which field is wrong, because of security reasons
+        throw new UnauthorizedException('Invalid credentials');
+      }
+
+      await this.setTokenCookies(res, user);
+
+      return user;
+    } catch (error: unknown) {
+      if (error instanceof Error && 'status' in error) throw error;
+      throw new InternalServerErrorException(
+        error instanceof Error
+          ? error.message
+          : 'Unexpected error during login',
+      );
+    }
+  }
   private async setTokenCookies(
     res: ExpressResponse,
     user: UserDocument,
@@ -67,7 +99,7 @@ export class AuthService {
         expiresIn: '15m',
       }),
       this.jwtService.signAsync(payload, {
-        secret: process.env.JWT_REFRESH_SECRET, // different secret
+        secret: process.env.JWT_REFRESH_SECRET,
         expiresIn: '7d',
       }),
     ]);
